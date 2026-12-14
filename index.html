@@ -286,6 +286,8 @@ textarea{min-height:64px;resize:vertical}
 #toast.show{opacity:1}
 #toast.bad{background:var(--danger);color:#fff}
 .itemrow{display:grid;grid-template-columns:1fr 140px auto;gap:10px;align-items:end}
+.bar{position:relative;height:9px;border-radius:999px;background:var(--surface-2);overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
 .payrow{display:flex;gap:9px;align-items:flex-end;flex-wrap:wrap;padding:12px 16px;border-top:1px dashed var(--line);background:var(--surface-2)}
 .payrow label{flex:0 0 160px}
 .payrow .note{color:var(--muted);font-size:13px;align-self:center}
@@ -1010,8 +1012,17 @@ function viewSales(mkArg){
     </tr>`;}).join('');
 
   const byItem = {};
-  list.forEach(j=>itemsOf(j).forEach(i=>{ byItem[i.name]=(byItem[i.name]||0)+Number(i.priceSatang||0); }));
-  const topItems = Object.entries(byItem).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  list.forEach(j=>itemsOf(j).forEach(i=>{
+    const key = String(i.name||'').trim() || 'ไม่ได้ระบุชื่องาน';
+    const e = byItem[key] || (byItem[key] = {times:0, cars:{}, total:0});
+    e.times++; e.total += Number(i.priceSatang||0);
+    if(j.vehicleId) e.cars[j.vehicleId] = true;
+  }));
+  const kinds = Object.entries(byItem).map(([name,e])=>({name, times:e.times, cars:Object.keys(e.cars).length, total:e.total}))
+                      .sort((a,b)=>b.total-a.total || b.times-a.times);
+  const kindTimes = kinds.reduce((s,k)=>s+k.times,0);
+  const kindTotal = kinds.reduce((s,k)=>s+k.total,0) || 1;
+  const carsInMonth = Object.keys(list.reduce((m,j)=>{ if(j.vehicleId) m[j.vehicleId]=1; return m; },{})).length;
 
   const months = [];
   for(let i=5;i>=0;i--){ const m=shiftMonth(mk,-i); months.push(Object.assign({mk:m}, monthTotals(m))); }
@@ -1039,12 +1050,23 @@ function viewSales(mkArg){
       <tbody>${rows}</tbody>
       <tfoot><tr><td colspan="5">รวมทั้งเดือน</td><td class="num money">${baht(total)}</td><td class="num money">${baht(received)}</td><td class="num money">${baht(balance)}</td><td></td></tr></tfoot>
     </table></div>`:'<div class="panel"><p class="empty">เดือนนี้ยังไม่มีใบงาน</p></div>'}
-    ${topItems.length?`<div class="panel">
-      <h2>งานที่ทำเงินมากที่สุดในเดือนนี้</h2>
+    ${kinds.length?`<div class="panel">
+      <div class="head"><h2>ลูกค้าทำอะไรบ้างเดือนนี้</h2>
+        <p>${kinds.length} ประเภทงาน · ${kindTimes} ครั้ง · รถ ${carsInMonth} คัน · สัดส่วนคิดจากยอดเงิน</p></div>
       <div class="tablewrap"><table>
-        <thead><tr><th>รายการงาน</th><th class="num">ยอดรวม (บาท)</th></tr></thead>
-        <tbody>${topItems.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="num money">${baht(v)}</td></tr>`).join('')}</tbody>
-      </table></div></div>`:''}
+        <thead><tr><th>ประเภทงาน</th><th class="num">คัน</th><th class="num">ครั้ง</th><th class="num">ยอดรวม (บาท)</th><th style="min-width:120px">สัดส่วนยอด</th><th class="num">%</th></tr></thead>
+        <tbody>${kinds.map(k=>{ const pct = k.total*100/kindTotal; return `<tr>
+          <td style="white-space:normal;max-width:360px">${esc(k.name)}</td>
+          <td class="num">${k.cars}</td>
+          <td class="num">${k.times}</td>
+          <td class="num money">${baht(k.total)}</td>
+          <td><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></td>
+          <td class="num">${pct.toFixed(1)}%</td>
+        </tr>`;}).join('')}</tbody>
+        <tfoot><tr><td>รวม</td><td class="num">${carsInMonth}</td><td class="num">${kindTimes}</td><td class="num money">${baht(kindTotal)}</td><td></td><td class="num">100%</td></tr></tfoot>
+      </table></div>
+      <p class="hint">"คัน" นับรถที่ไม่ซ้ำกันของงานประเภทนั้น · "ครั้ง" นับทุกครั้งที่ลงรายการนี้ไว้ · รถคันเดียวทำหลายอย่างจะถูกนับในทุกประเภทที่ทำ</p>
+    </div>`:''}
     <div class="panel">
       <h2>ย้อนหลัง 6 เดือน</h2>
       <div class="tablewrap"><table>
